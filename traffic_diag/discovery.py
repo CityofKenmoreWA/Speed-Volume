@@ -11,12 +11,35 @@ Layout::
 from __future__ import annotations
 
 import fnmatch
-import glob
 import os
 import re
 from dataclasses import dataclass
 from datetime import date
 from typing import Optional
+
+
+# --------------------------------------------------------------------------- #
+# File-name matching that ignores case on every OS.
+#
+# Windows matches "*_Notes.txt" against "x_notes.txt" by itself; Linux does not,
+# so a study saved with a lower-case suffix was silently invisible on a Linux
+# server (the share has at least one). Everything that looks for a study's files
+# by pattern goes through these two instead of glob/fnmatch directly.
+# --------------------------------------------------------------------------- #
+def name_matches(name: str, pattern: str) -> bool:
+    """``fnmatch`` that ignores case, identically on Windows and Linux."""
+    return fnmatch.fnmatchcase(name.lower(), pattern.lower())
+
+
+def ci_glob(folder: str, pattern: str) -> list[str]:
+    """Sorted full paths of the files directly in ``folder`` matching ``pattern``,
+    ignoring case. [] if the folder cannot be read."""
+    try:
+        with os.scandir(folder) as it:
+            hits = [e.path for e in it if name_matches(e.name, pattern)]
+    except OSError:
+        return []
+    return sorted(hits)
 
 # Subfolders inside a year that hold studies but are not themselves locations.
 SPECIAL_SUBDIRS = {
@@ -52,7 +75,7 @@ class Study:
 
     def files(self, suffix_glob: str) -> list[str]:
         """All files in the folder matching ``*<suffix_glob>``, sorted."""
-        return sorted(glob.glob(os.path.join(self.path, f"*{suffix_glob}")))
+        return ci_glob(self.path, f"*{suffix_glob}")
 
     def file(self, suffix_glob: str) -> Optional[str]:
         """First file in the folder matching ``*<suffix_glob>`` (e.g. '_Notes.txt')."""
@@ -210,7 +233,7 @@ def _is_study_dir(path: str) -> bool:
     try:
         with os.scandir(path) as it:
             for entry in it:
-                if any(fnmatch.fnmatch(entry.name, p) for p in _STUDY_MARKERS):
+                if any(name_matches(entry.name, p) for p in _STUDY_MARKERS):
                     return True
     except OSError:
         return False

@@ -7,13 +7,13 @@ of ``SourceAdapter`` here. Radar works out of the box via ``SourceAdapter``.
 """
 from __future__ import annotations
 
-import glob
 import os
 
 import numpy as np
 import pandas as pd
 
 from .config import CANONICAL_COLUMNS, CLASS, DIRECTION, SPEED, TS, SourceSpec
+from .discovery import ci_glob
 
 
 class RawLoadError(Exception):
@@ -38,7 +38,7 @@ def find_raw_file(study_dir: str, spec: SourceSpec) -> str:
         raise RawLoadError(
             f"Study folder does not exist: {study_dir} — it was probably moved or "
             f"renamed. Refresh the study list so its new location is picked up.")
-    matches = sorted(glob.glob(os.path.join(study_dir, spec.raw_glob)))
+    matches = ci_glob(study_dir, spec.raw_glob)
     if not matches:
         raise RawLoadError(f"No file matching {spec.raw_glob!r} in {study_dir}")
     folder = os.path.basename(study_dir.rstrip("/\\"))
@@ -56,7 +56,7 @@ def find_raw_file(study_dir: str, spec: SourceSpec) -> str:
 
 def list_raw_files(study_dir: str, spec: SourceSpec) -> list[str]:
     """All raw-glob matches in a folder (used to flag stray/extra files)."""
-    return sorted(glob.glob(os.path.join(study_dir, spec.raw_glob)))
+    return ci_glob(study_dir, spec.raw_glob)
 
 
 def _resolve_column(df: pd.DataFrame, candidates) -> str | None:

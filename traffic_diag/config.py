@@ -71,6 +71,12 @@ def resolve_data_base() -> str:
 
 DEFAULT_BASE = resolve_data_base()
 
+# Folder that holds study_catalog.csv. Empty (the default) keeps it next to the
+# data tree, as before. A Linux server sets TRAFFIC_CATALOG_DIR to a folder of its
+# own, so it never fights a Windows install over the copy on the share, and so a
+# read-only data mount still works.
+CATALOG_DIR = (os.environ.get("TRAFFIC_CATALOG_DIR") or "").strip().strip('"').strip()
+
 # Shown when no data root is configured at all, so the failure names the fix
 # rather than a path nobody recognises.
 NO_DATA_BASE_MSG = (

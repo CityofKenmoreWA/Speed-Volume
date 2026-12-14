@@ -16,6 +16,10 @@ not silently become part of the distributable.
     python scripts/package_deploy.py --zip      # sync, then rebuild the .zip too
     python scripts/package_deploy.py --check    # report drift, change nothing
 
+Add ``--linux`` to any of these to work on the Linux server bundle
+(``deploy/KenmoreTrafficDashboard-Linux``) instead; there ``--zip`` builds a
+``.tar.gz``, which keeps the shell scripts executable on the server.
+
 Exit codes: 0 in sync / synced · 1 source or bundle missing · 2 (--check only)
 the bundle is out of date.
 """
@@ -26,11 +30,16 @@ import filecmp
 import os
 import shutil
 import sys
+import tarfile
 import zipfile
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUNDLE = os.path.join(REPO_ROOT, "deploy", "KenmoreTrafficDashboard")
 ZIP_PATH = os.path.join(REPO_ROOT, "deploy", "KenmoreTrafficDashboard.zip")
+LINUX_BUNDLE = os.path.join(REPO_ROOT, "deploy", "KenmoreTrafficDashboard-Linux")
+LINUX_TAR = os.path.join(REPO_ROOT, "deploy", "KenmoreTrafficDashboard-Linux.tar.gz")
+# Created on the server at run time - never shipped.
+LINUX_SKIP_DIRS = {".venv", "state", "logs", "reports", "cache", "__pycache__"}
 
 # Modules that stay behind: development tooling the server never runs.
 EXCLUDE = {"validate.py", "catalog_xy.py"}
@@ -118,13 +127,49 @@ def build_zip() -> str:
     return ZIP_PATH
 
 
+def build_tar() -> str:
+    """Package the Linux bundle as a .tar.gz under one top-level folder, with the
+    shell scripts marked executable (a zip made on Windows loses that)."""
+    for d in _stale_pycache():
+        shutil.rmtree(d, ignore_errors=True)
+    top = os.path.basename(BUNDLE)
+
+    def _filter(info: tarfile.TarInfo):
+        parts = info.name.split("/")
+        if any(p in LINUX_SKIP_DIRS for p in parts[1:]):
+            return None
+        info.uid = info.gid = 0
+        info.uname = info.gname = ""
+        if info.isdir() or info.name.endswith(".sh"):
+            info.mode = 0o755
+        else:
+            info.mode = 0o644
+        return info
+
+    tmp = LINUX_TAR + ".tmp"
+    with tarfile.open(tmp, "w:gz") as t:
+        t.add(BUNDLE, arcname=top, filter=_filter)
+    os.replace(tmp, LINUX_TAR)
+    with tarfile.open(LINUX_TAR) as t:
+        n = sum(1 for m in t.getmembers() if m.isfile())
+    print("  packaged {:,} files -> {} ({:.1f} MB)".format(
+        n, os.path.relpath(LINUX_TAR, REPO_ROOT), os.path.getsize(LINUX_TAR) / 1e6))
+    return LINUX_TAR
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--zip", action="store_true", help="also rebuild the .zip")
     ap.add_argument("--check", action="store_true",
                     help="report drift without changing anything")
+    ap.add_argument("--linux", action="store_true",
+                    help="work on the Linux server bundle instead of the Windows one")
     args = ap.parse_args(argv)
+
+    global BUNDLE
+    if args.linux:
+        BUNDLE = LINUX_BUNDLE
 
     if not os.path.isdir(BUNDLE):
         print("Deploy bundle not found: {}".format(BUNDLE))
@@ -148,10 +193,15 @@ def main(argv=None) -> int:
         print("Bundle already in sync with source.")
 
     if args.zip:
-        print("Rebuilding {} ...".format(os.path.relpath(ZIP_PATH, REPO_ROOT)))
-        build_zip()
+        if args.linux:
+            print("Rebuilding {} ...".format(os.path.relpath(LINUX_TAR, REPO_ROOT)))
+            build_tar()
+        else:
+            print("Rebuilding {} ...".format(os.path.relpath(ZIP_PATH, REPO_ROOT)))
+            build_zip()
     elif changed:
-        print("\nThe .zip still holds the old code - re-run with --zip to repackage.")
+        print("\nThe {} still holds the old code - re-run with --zip to repackage.".format(
+            "archive" if args.linux else ".zip"))
     return 0
 
 

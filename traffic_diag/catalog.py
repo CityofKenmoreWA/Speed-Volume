@@ -20,7 +20,6 @@ to tell "already computed" from "computed from older data".
 """
 from __future__ import annotations
 
-import fnmatch
 import glob
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -29,7 +28,8 @@ from typing import Optional
 
 import pandas as pd
 
-from .discovery import Study, find_studies, relocate_study
+from .config import CATALOG_DIR
+from .discovery import Study, find_studies, name_matches, relocate_study
 from .pipeline import process_study
 
 CATALOG_NAME = "study_catalog.csv"
@@ -63,7 +63,7 @@ def study_fingerprint(path: str) -> str:
     try:
         with os.scandir(path) as it:
             for entry in it:
-                if not any(fnmatch.fnmatch(entry.name, p) for p in FINGERPRINT_GLOBS):
+                if not any(name_matches(entry.name, p) for p in FINGERPRINT_GLOBS):
                     continue
                 if not entry.is_file():
                     continue
@@ -271,7 +271,10 @@ def build_catalog(base: str, source_name: str = "radar",
 
 
 def catalog_path(base: str) -> str:
-    return os.path.join(base, CATALOG_NAME)
+    """Where the catalog CSV lives: next to the data tree by default, or in
+    ``TRAFFIC_CATALOG_DIR`` when that is set (a read-only data mount, or a server
+    that must not overwrite the catalog another machine keeps on the share)."""
+    return os.path.join(CATALOG_DIR or base, CATALOG_NAME)
 
 
 def atomic_to_csv(df: pd.DataFrame, path: str) -> Optional[str]:

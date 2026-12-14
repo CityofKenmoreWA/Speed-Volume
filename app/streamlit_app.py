@@ -152,7 +152,11 @@ def _catalog(base, stamp: float):
 # How old the catalog may get before the dashboard quietly rebuilds it, and how
 # long one rebuild is assumed to take (the lock keeps a second one from starting
 # while the first is still going).
-_CATALOG_MAX_AGE_S = 15 * 60
+#
+# TRAFFIC_CATALOG_MAX_AGE_MIN overrides the age. 0 turns the age check off: the
+# Linux server does that because its catalog watcher already rebuilds the moment
+# a study changes. Forced rebuilds (a study that moved) still happen.
+_CATALOG_MAX_AGE_S = float(os.environ.get("TRAFFIC_CATALOG_MAX_AGE_MIN", "15")) * 60
 _REFRESH_LOCK = os.path.join(REPO_ROOT, "reports", ".catalog_refresh.lock")
 
 
@@ -180,6 +184,8 @@ def spawn_catalog_refresh(base, force: bool = False) -> bool:
     if _refresh_running():
         return False
     if not force:
+        if _CATALOG_MAX_AGE_S <= 0:
+            return False
         age = time.time() - _catalog_stamp(base) if _catalog_stamp(base) else 1e9
         if age < _CATALOG_MAX_AGE_S:
             return False
