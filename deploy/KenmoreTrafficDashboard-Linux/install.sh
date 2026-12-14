@@ -38,7 +38,10 @@ die()  { printf '\n\033[1;31mERROR:\033[0m %s\n\n' "$*" >&2; exit 1; }
        systemd cannot handle that cleanly. Move the folder, e.g. to /opt/kenmore-dashboard"
 command -v systemctl >/dev/null || die "systemd is required (systemctl not found)"
 [[ -f "$APP_DIR/config.yaml" ]] || die "config.yaml is missing from $APP_DIR"
-[[ -f "$APP_DIR/app/streamlit_app.py" ]] || die "app/streamlit_app.py is missing - copy the WHOLE folder"
+[[ -f "$APP_DIR/app/streamlit_app.py" ]] || die "app/streamlit_app.py is missing.
+       From the .tar.gz: extract the WHOLE archive.
+       From a git clone: the app code is not in git here - run this first, from the repo root:
+           python3 scripts/package_deploy.py --linux"
 
 # --------------------------------------------------------------------------- #
 say "Installing system packages (Python, nginx)"

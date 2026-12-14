@@ -11,7 +11,11 @@ The same dashboard as the Windows install, packaged for a Linux VPS:
 - **One settings file:** `config.yaml`. The data folder is set there, so nothing points
   at the `V:` drive anymore.
 
-Tested on Ubuntu/Debian. RHEL/Alma/Rocky should also work. Needs systemd and sudo.
+**Requirements:** a Linux VPS with systemd and sudo. The installer handles Ubuntu/Debian
+(apt) and RHEL/Alma/Rocky (dnf/yum). It needs Python 3.12 or newer and installs one when
+the system's is older (e.g. Ubuntu 22.04). The watcher and dashboard are tested; the
+install scripts have not yet been run on a real server, so check the output of the
+first install.
 
 ## 1. Put the study data on the server
 
@@ -19,28 +23,63 @@ The VPS cannot see `V:`, so copy the study folder (the one with the `2019`, `202
 folders) onto it. For example, from Windows PowerShell (OpenSSH is built into Windows 11):
 
 ```powershell
-ssh you@SERVER_IP "sudo mkdir -p /srv/kenmore && sudo chown `$USER /srv/kenmore"
+ssh -t you@SERVER_IP "sudo mkdir -p /srv/kenmore && sudo chown `$USER /srv/kenmore"
 scp -r "V:\Public Works\Engineering\TRAFFIC\Traffic Studies\Speed and Volume Studies" you@SERVER_IP:/srv/kenmore/
 ```
 
-To keep it current, re-sync new studies whenever you like. WinSCP's *Synchronize*
-(or `winscp.com /command "synchronize remote ..."` in a Windows scheduled task) uploads
-only what changed. The server notices new files by itself and updates the study list.
+That lands at `/srv/kenmore/Speed and Volume Studies`, which is the default `data_dir`.
 
-## 2. Copy this folder to the server and install
+To keep it current, upload new studies whenever you like. WinSCP's **Synchronize**
+(local → remote) sends only what changed, and can be scripted with `winscp.com` in a Windows
+scheduled task. The server notices new files by itself and updates the study list.
 
-Upload `KenmoreTrafficDashboard-Linux.tar.gz`, then on the server:
+## 2. Put the app on the server and install
+
+Pick **one** of these.
+
+### A. From the archive (simplest)
+
+Upload `deploy/KenmoreTrafficDashboard-Linux.tar.gz`, then on the server:
 
 ```bash
-sudo mkdir -p /opt && sudo tar -xzf KenmoreTrafficDashboard-Linux.tar.gz -C /opt
+sudo tar -xzf KenmoreTrafficDashboard-Linux.tar.gz -C /opt
 cd /opt/KenmoreTrafficDashboard-Linux
-nano config.yaml          # set data_dir (and timezone if needed)
+sudo nano config.yaml          # set data_dir (and timezone if needed)
 sudo ./install.sh
 ```
 
-The installer prints the link to share. It is safe to run again. It installs Python 3.12+ and
-nginx, creates `.venv`, sets up the services, opens port 80 in `ufw`/`firewalld` if one
-is active, and waits until the site answers.
+### B. From git
+
+The app code (`app/`, `traffic_diag/`, …) is not stored in git inside this folder (it's a
+synced copy, see [What is where](#what-is-where)). Sync it after cloning. Clone and install
+as your **normal user** (not root), so that `git pull` keeps working later. The repository
+is the City's, so the clone asks for your GitHub login if it is private.
+
+```bash
+sudo mkdir -p /opt/kenmore && sudo chown $USER /opt/kenmore
+git clone -b deploy/linux-server https://github.com/CityofKenmoreWA/Speed-Volume.git /opt/kenmore/Speed-Volume
+cd /opt/kenmore/Speed-Volume
+python3 scripts/package_deploy.py --linux          # copies the app code into the bundle
+cd deploy/KenmoreTrafficDashboard-Linux
+nano config.yaml
+sudo ./install.sh
+```
+
+### What the installer does
+
+It prints the link to share when done, and it is safe to run again. It:
+
+- installs Python 3.12+ and nginx, creates `.venv` and installs the pinned libraries;
+- creates and starts three systemd units (they also start at boot):
+  - `kenmore-dashboard.service`: the dashboard, restarted automatically if it stops
+  - `kenmore-catalog-watcher.service`: rebuilds the study list when data changes
+  - `kenmore-nightly-restart.timer`: restarts both at `schedule.restart_time`
+- points nginx at the dashboard on `server.public_port` (80), replacing nginx's
+  "Welcome to nginx" page;
+- opens that port in `ufw`/`firewalld` if one is active;
+- runs everything as the user who ran `sudo`, or a `kenmore` system user if you are
+  logged in as root;
+- waits until the site answers.
 
 > Many VPS providers also have a firewall or security group in their web console. Allow
 > **TCP 80** there too, or the link will time out from outside.
@@ -49,11 +88,12 @@ is active, and waits until the site answers.
 
 | | |
 |---|---|
-| `sudo ./manage.sh status` | running? next nightly restart? study count, last update |
+| `./manage.sh status` | running? next nightly restart? study count, last update |
 | `sudo ./manage.sh restart` | apply changes to `data_dir`, `catalog_dir`, `watch`, `figure_dpi` |
 | `sudo ./install.sh` | apply changes to `server:` or `schedule:` (port, restart time, timezone, user) |
 | `sudo ./manage.sh refresh` | rebuild the study list right now |
-| `sudo ./manage.sh logs` | follow `logs/dashboard.log` and `logs/catalog.log` |
+| `./manage.sh logs` | follow `logs/dashboard.log` and `logs/catalog.log` (Ctrl+C to stop) |
+| `./manage.sh check` | validate `config.yaml` and that the data folder is readable |
 | `sudo ./uninstall.sh` | remove services, timer and nginx site (leaves this folder) |
 
 ### Changing the data folder
@@ -61,6 +101,49 @@ is active, and waits until the site answers.
 Edit `data_dir` in `config.yaml`, then `sudo ./manage.sh restart`. The watcher rebuilds
 the study list from the new folder on start-up. The user the service runs as (see
 `manage.sh status`) needs read access to it.
+
+### Updating to a new version
+
+On the Windows machine, rebuild the bundle from the project root first:
+
+```
+python scripts/package_deploy.py --linux --zip
+```
+
+**Archive install:** upload the new `.tar.gz` and extract it over the old folder. Leave
+out `config.yaml` so your settings are kept:
+
+```bash
+sudo tar -xzf KenmoreTrafficDashboard-Linux.tar.gz -C /opt \
+     --exclude='KenmoreTrafficDashboard-Linux/config.yaml'
+cd /opt/KenmoreTrafficDashboard-Linux && sudo ./install.sh
+```
+
+**Git install:**
+
+```bash
+cd /opt/kenmore/Speed-Volume
+git pull
+python3 scripts/package_deploy.py --linux
+cd deploy/KenmoreTrafficDashboard-Linux && sudo ./install.sh
+```
+
+`config.yaml` is tracked in git, so if an update also changes it, `git pull` stops and
+lists it. Run `git stash`, `git pull`, `git stash pop`, then check the file.
+
+Re-running `install.sh` picks up any new library versions and restarts the services;
+the study list and logs are kept.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| The link times out | Port 80 is blocked. Allow TCP 80 in the VPS provider's firewall / security group. |
+| "Welcome to nginx" page | Another nginx site holds port 80. Re-run `sudo ./install.sh` and read its warnings. |
+| "502 Bad Gateway" | The dashboard is not running. Check `./manage.sh status` and `./manage.sh logs`. Right after a restart (including the nightly one) this is normal for a few seconds. |
+| "Study folder is not reachable" on the page | `data_dir` is wrong or not readable by the service user. Run `./manage.sh check`. |
+| A new study does not show up | Check `logs/catalog.log` for "change seen" / "rebuild done". A study folder must sit in a year folder (e.g. `2026/`, or `2026/_Incomplete/`) and hold a `*_Raw.csv` or `*_Report.xlsx`. `sudo ./manage.sh refresh` forces a rebuild. |
+| Restart happens at the wrong hour | Set `schedule.timezone` (e.g. `America/Los_Angeles`), then `sudo ./install.sh`. |
 
 ## How the study-list rebuild works
 
@@ -76,6 +159,8 @@ the study list from the new folder on start-up. The user the service runs as (se
    recomputed.
 
 The open dashboard picks up the new list on the next click; nobody needs to reload.
+File names are matched without regard to case, so `_notes.txt` counts the same as
+`_Notes.txt`.
 
 If the data folder holds thousands of folders and the log says inotify is unavailable,
 raise the limit (the poll still works without it):
@@ -89,21 +174,21 @@ echo fs.inotify.max_user_watches=524288 | sudo tee /etc/sysctl.d/90-kenmore.conf
 ```
 config.yaml            settings (the only file to edit)
 install.sh             one-time setup / re-apply server+schedule settings
-manage.sh              status, restart, logs, refresh
+manage.sh              status, restart, logs, refresh, check
 uninstall.sh           remove the services
+requirements.txt       pinned Python libraries
 launcher/              Linux-only glue: settings loader, server start, catalog watcher
+.streamlit/            Streamlit settings (address/port come from config.yaml)
 app/ traffic_diag/     the dashboard code - synced copies, do not edit here
-scripts/build_catalog.py
+scripts/ assets/       catalog builder and logos - synced copies
+.venv/                 Python environment (created by install.sh)
 state/                 study_catalog.csv (created at run time)
 logs/                  dashboard.log, catalog.log
 ```
 
-`app/`, `traffic_diag/`, `scripts/` and `assets/` are copies of the main project. After
-changing the code there, refresh this bundle and its archive from the project root:
-
-```
-python scripts/package_deploy.py --linux --zip
-```
+`app/`, `traffic_diag/`, `scripts/` and `assets/` are copies of the main project and are
+gitignored here. Edit the code in the project itself, then refresh this bundle with
+`python scripts/package_deploy.py --linux` (add `--zip` to rebuild the archive too).
 
 ## Note on access
 
