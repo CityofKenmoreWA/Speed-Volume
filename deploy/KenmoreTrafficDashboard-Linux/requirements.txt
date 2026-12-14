@@ -1,0 +1,13 @@
+# Pinned to the versions the Windows build was tested against (Python 3.12).
+# Update deliberately, not incidentally: rebuild the venv, re-test, then bump.
+pandas==3.0.3
+numpy==2.5.0
+matplotlib==3.11.0
+jinja2==3.1.6
+streamlit==1.58.0
+openpyxl==3.1.5          # reads the legacy *_Report.xlsx (speed-limit resolution)
+XlsxWriter==3.2.9        # writes the Excel export
+reportlab==5.0.0         # writes the PDF export
+# Linux server only
+PyYAML==6.0.3            # reads config.yaml
+watchdog==6.0.0          # inotify: instant rebuild when study files change

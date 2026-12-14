@@ -1,0 +1,72 @@
+# =============================================================================
+#  Kenmore Traffic Study Dashboard - Linux server settings
+#
+#  This is the ONLY file you should need to edit.
+#
+#  After editing:
+#    - data / catalog / watch settings  ->  sudo ./manage.sh restart
+#    - anything under "server" or "schedule"  ->  sudo ./install.sh
+#      (re-running the installer is safe; it replaces what it made last time)
+#
+#  Relative paths are relative to this folder.
+# =============================================================================
+
+# --- Where the study data lives ----------------------------------------------
+# The folder that holds the <year> folders (2019, 2020, ... 2026). On Windows
+# this was:
+#   V:\Public Works\Engineering\TRAFFIC\Traffic Studies\Speed and Volume Studies
+# On the VPS, copy or sync that folder up and point this at the copy.
+data_dir: "/srv/kenmore/Speed and Volume Studies"
+
+# Where the study list (study_catalog.csv) is kept. Leave it here, inside the
+# app folder, so the server never overwrites the copy the Windows install keeps
+# on the share, and so the data folder can be read-only.
+catalog_dir: "state"
+
+# --- Website -----------------------------------------------------------------
+server:
+  # Public port nginx listens on. 80 is the normal web port, so people just
+  # type the IP address:  http://203.0.113.10   (no :port needed).
+  public_port: 80
+
+  # Internal port the dashboard itself uses. Only nginx talks to it, and it is
+  # bound to 127.0.0.1, so it is never reachable from outside. Change it only
+  # if something else on the VPS already uses 8501.
+  app_port: 8501
+
+  # Linux account the dashboard runs as. Blank = the user who ran
+  # "sudo ./install.sh". It needs read access to data_dir.
+  run_as: ""
+
+# --- Automatic jobs ----------------------------------------------------------
+schedule:
+  # Daily restart of the dashboard and the catalog watcher, 24-hour HH:MM.
+  # "00:00" = 12 AM midnight.
+  restart_time: "00:00"
+
+  # Timezone for restart_time, e.g. America/Los_Angeles. Blank = the VPS clock
+  # (most VPSes run on UTC, where midnight is 4-5 PM in Kenmore).
+  timezone: "America/Los_Angeles"
+
+# --- Study-list rebuild when files change ------------------------------------
+# A watcher rebuilds the study list as soon as studies are added, changed,
+# moved or removed - no fixed schedule. Only the files that decide a study's
+# numbers count (*_Raw.csv, *_Notes.txt, *_Report.xlsx); other files in the
+# tree are ignored.
+watch:
+  # Instant notification from the kernel (inotify) when the data is on the
+  # VPS's own disk. Ignored automatically when it can't work (e.g. a network
+  # mount); the regular check below always runs as a backstop.
+  use_inotify: true
+
+  # How often to check the data folder for changes, in seconds.
+  poll_seconds: 60
+
+  # After a change is seen, wait until nothing has changed for this many
+  # seconds before rebuilding, so a study that is still being copied is not
+  # picked up half-written.
+  settle_seconds: 30
+
+# --- Reports -----------------------------------------------------------------
+# Figure resolution in the downloadable reports. 250 = print quality.
+figure_dpi: 250

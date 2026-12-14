@@ -1,0 +1,25 @@
+# Streamlit settings for the Linux server.
+#
+# Address and port are NOT set here: launcher/serve.py passes them from
+# config.yaml (always 127.0.0.1, so only nginx on the same machine can reach the
+# app; the public sees nginx on port 80).
+[server]
+headless = true
+# Leave XSRF protection on.
+enableXsrfProtection = true
+# The app takes no uploads; keep the limit small.
+maxUploadSize = 1
+# No source watching on a server - the code does not change while it runs.
+fileWatcherType = "none"
+
+[browser]
+# No telemetry off this host.
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = false
+
+[theme]
+base = "light"
+primaryColor = "#FFB300"

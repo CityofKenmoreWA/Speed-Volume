@@ -31,6 +31,20 @@ Thumbs.db
 # actually DEFINE the bundle (the launcher, the server installer, its README and
 # Streamlit config) are tracked.
 deploy/*.zip
+deploy/*.tar.gz
+
+# Linux server bundle: config.yaml, launcher/, the .sh scripts and README are
+# tracked; the synced code copies and everything made at run time are not.
+deploy/KenmoreTrafficDashboard-Linux/traffic_diag/
+deploy/KenmoreTrafficDashboard-Linux/app/
+deploy/KenmoreTrafficDashboard-Linux/scripts/
+deploy/KenmoreTrafficDashboard-Linux/assets/
+deploy/KenmoreTrafficDashboard-Linux/.venv/
+deploy/KenmoreTrafficDashboard-Linux/state/
+deploy/KenmoreTrafficDashboard-Linux/logs/
+deploy/KenmoreTrafficDashboard-Linux/reports/
+deploy/KenmoreTrafficDashboard-Linux/cache/
+
 deploy/KenmoreTrafficDashboard/python/
 deploy/KenmoreTrafficDashboard/logs/
 deploy/KenmoreTrafficDashboard/cache/
