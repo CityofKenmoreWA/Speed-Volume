@@ -22,7 +22,11 @@ case "${1:-status}" in
   status)
     systemctl --no-pager status "${UNITS[@]}" | grep -E '●|Active:|Main PID' || true
     echo
-    systemctl --no-pager list-timers kenmore-nightly-restart.timer | head -2
+    systemctl --no-pager list-timers kenmore-nightly-restart.timer kenmore-certbot-renew.timer | head -3
+    CERT=/etc/letsencrypt/live/kenmore-dashboard/fullchain.pem
+    if [[ -r "$CERT" ]]; then
+      echo; echo "  https cert    expires $(openssl x509 -enddate -noout -in "$CERT" | cut -d= -f2)  (renews automatically)"
+    fi
     echo
     "$PY" "$APP_DIR/launcher/settings.py" check || true
     CAT="$("$PY" "$APP_DIR/launcher/settings.py" get catalog_dir)/study_catalog.csv"

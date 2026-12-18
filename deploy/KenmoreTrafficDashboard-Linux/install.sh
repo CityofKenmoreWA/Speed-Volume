@@ -111,7 +111,7 @@ if [[ -n "$BASE_PY" ]]; then
   "$BASE_PY" -m venv "$VENV" || die "could not create the virtual environment with $BASE_PY"
 fi
 "$PY" -m pip install -q --upgrade pip
-"$PY" -m pip install -q -r "$APP_DIR/requirements.txt"
+"$PY" -m pip install -q -r "$APP_DIR/requirements.txt" -c "$APP_DIR/constraints.txt"
 ok "$("$PY" -c 'import sys; print("Python", sys.version.split()[0])'), $("$PY" -m pip list 2>/dev/null | grep -ciE '^(streamlit|pandas|numpy|matplotlib|reportlab|openpyxl|xlsxwriter|jinja2|pyyaml|watchdog) ') libraries"
 
 # --------------------------------------------------------------------------- #
@@ -125,6 +125,9 @@ APP_PORT="$(cfg server.app_port)"
 RUN_AS="$(cfg server.run_as)"
 RESTART_TIME="$(cfg schedule.restart_time)"
 TZNAME="$(cfg schedule.timezone)"
+HTTPS_ON="$(cfg https.enabled)"
+HTTPS_IP="$(cfg https.ip_address)"
+HTTPS_EMAIL="$(cfg https.email)"
 
 if [[ -z "$RUN_AS" ]]; then
   if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != root ]]; then
@@ -227,22 +230,15 @@ ok "services enabled and started (they also start at boot)"
 # --------------------------------------------------------------------------- #
 say "Configuring nginx on port $PUBLIC_PORT"
 # --------------------------------------------------------------------------- #
-nginx_conf() {   # $1 = "default_server" or ""
+ACME_ROOT=/var/www/kenmore-acme          # Let's Encrypt's proof files are served from here
+CERT_NAME=kenmore-dashboard
+CERT_DIR=/etc/letsencrypt/live/$CERT_NAME
+CERTBOT_VENV=/opt/kenmore-certbot
+CERTBOT_VERSION=5.12.1                    # 5.4+ is needed for IP-address certificates via webroot
+mkdir -p "$ACME_ROOT"
+
+proxy_location() {
 cat <<EOF
-# Kenmore Traffic Study Dashboard - written by install.sh, re-run it to change.
-# Public port $PUBLIC_PORT -> Streamlit on 127.0.0.1:$APP_PORT (never exposed directly).
-map \$http_upgrade \$kenmore_connection_upgrade {
-    default upgrade;
-    ''      close;
-}
-
-server {
-    listen $PUBLIC_PORT $1;
-    listen [::]:$PUBLIC_PORT $1;
-    server_name _;
-
-    client_max_body_size 2m;
-
     location / {
         proxy_pass http://127.0.0.1:$APP_PORT;
         proxy_http_version 1.1;
@@ -257,9 +253,64 @@ server {
         proxy_send_timeout 86400;
         proxy_buffering off;
     }
-}
 EOF
 }
+acme_location() {
+cat <<EOF
+    # Let's Encrypt checks it controls this IP by fetching a file from here.
+    location ^~ /.well-known/acme-challenge/ {
+        root $ACME_ROOT;
+        default_type text/plain;
+    }
+EOF
+}
+nginx_conf() {   # $1 = "default_server" or "";  $2 = "tls" for the HTTPS layout
+cat <<EOF
+# Kenmore Traffic Study Dashboard - written by install.sh, re-run it to change.
+# Streamlit on 127.0.0.1:$APP_PORT is never exposed directly; only nginx is.
+map \$http_upgrade \$kenmore_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen $PUBLIC_PORT $1;
+    listen [::]:$PUBLIC_PORT $1;
+    server_name _;
+    client_max_body_size 2m;
+$(acme_location)
+EOF
+if [[ "${2:-}" == tls ]]; then
+cat <<EOF
+    # Everything else moves to https://
+    location / {
+        return 301 https://\$host\$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl $1;
+    listen [::]:443 ssl $1;
+    server_name _;
+    client_max_body_size 2m;
+
+    ssl_certificate     $CERT_DIR/fullchain.pem;
+    ssl_certificate_key $CERT_DIR/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:kenmore_tls:10m;
+    ssl_session_timeout 1d;
+
+$(proxy_location)
+}
+EOF
+else
+cat <<EOF
+$(proxy_location)
+}
+EOF
+fi
+}
+
 if [[ -d /etc/nginx/sites-available ]]; then
   NGINX_FILE="/etc/nginx/sites-available/$NGINX_NAME"
   ln -sf "$NGINX_FILE" "/etc/nginx/sites-enabled/$NGINX_NAME"
@@ -271,42 +322,145 @@ if [[ -d /etc/nginx/sites-available ]]; then
 else
   NGINX_FILE="/etc/nginx/conf.d/$NGINX_NAME.conf"
 fi
-nginx_conf default_server > "$NGINX_FILE"
-if ! nginx -t >/dev/null 2>&1; then
-  # Another site already holds default_server on this port (e.g. the server block
-  # inside /etc/nginx/nginx.conf on RHEL-family systems).
-  nginx_conf "" > "$NGINX_FILE"
-  nginx -t >/dev/null 2>&1 || { nginx -t; die "nginx configuration test failed (see above)"; }
-  warn "another nginx site is the default on port $PUBLIC_PORT, so visiting the bare IP may show"
-  warn "that site instead. Remove its 'default_server' (often in /etc/nginx/nginx.conf), then re-run."
-fi
+
+DEFAULT_FLAG=default_server
+write_nginx() {   # $1 = "" or "tls". Returns non-zero if nginx rejects it.
+  nginx_conf "$DEFAULT_FLAG" "${1:-}" > "$NGINX_FILE"
+  if ! nginx -t >/dev/null 2>&1 && [[ -n "$DEFAULT_FLAG" ]]; then
+    # Another site already holds default_server on this port (e.g. the server
+    # block inside /etc/nginx/nginx.conf on RHEL-family systems).
+    DEFAULT_FLAG=""
+    nginx_conf "" "${1:-}" > "$NGINX_FILE"
+    nginx -t >/dev/null 2>&1 || return 1
+    warn "another nginx site is the default server, so visiting the bare IP may show"
+    warn "that site instead. Remove its 'default_server' (often in /etc/nginx/nginx.conf), then re-run."
+  fi
+  nginx -t >/dev/null 2>&1
+}
+reload_nginx() { "$SYSTEMCTL" reload nginx 2>/dev/null || "$SYSTEMCTL" restart nginx; }
+
+# Plain HTTP first: it is what Let's Encrypt validates over, and what the site
+# falls back to if HTTPS cannot be set up.
+write_nginx "" || { nginx -t; die "nginx configuration test failed (see above)"; }
 if command -v getenforce >/dev/null && [[ "$(getenforce)" == Enforcing ]]; then
   setsebool -P httpd_can_network_connect 1 && ok "SELinux: allowed nginx to reach the app"
 fi
 "$SYSTEMCTL" enable -q nginx
-"$SYSTEMCTL" reload nginx 2>/dev/null || "$SYSTEMCTL" restart nginx
+reload_nginx
 ok "nginx: $NGINX_FILE"
 
 # --------------------------------------------------------------------------- #
 say "Firewall"
 # --------------------------------------------------------------------------- #
+PORTS=("$PUBLIC_PORT")
+[[ $HTTPS_ON == true ]] && PORTS+=(443)
 if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
-  ufw allow "$PUBLIC_PORT/tcp" >/dev/null && ok "ufw: opened $PUBLIC_PORT/tcp"
+  for p in "${PORTS[@]}"; do ufw allow "$p/tcp" >/dev/null && ok "ufw: opened $p/tcp"; done
 elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
-  firewall-cmd -q --permanent --add-port="$PUBLIC_PORT/tcp" && firewall-cmd -q --reload \
-    && ok "firewalld: opened $PUBLIC_PORT/tcp"
+  for p in "${PORTS[@]}"; do firewall-cmd -q --permanent --add-port="$p/tcp"; done
+  firewall-cmd -q --reload && ok "firewalld: opened ${PORTS[*]} (tcp)"
 else
   ok "no active ufw/firewalld on this server - nothing to open"
 fi
 echo "    Your VPS provider may ALSO have a firewall / security group in its web"
-echo "    console. Port $PUBLIC_PORT (TCP) must be allowed there too."
+echo "    console. TCP ${PORTS[*]} must be allowed there too."
+
+# --------------------------------------------------------------------------- #
+# HTTPS: Let's Encrypt certificate for the server's IP address
+# --------------------------------------------------------------------------- #
+TLS=no
+is_public_ipv4() {
+  [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  [[ ! $1 =~ ^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.) ]]
+}
+if [[ $HTTPS_ON == true ]]; then
+  say "HTTPS (Let's Encrypt certificate for the IP address)"
+  if [[ $PUBLIC_PORT != 80 ]]; then
+    warn "HTTPS needs server.public_port: 80 (Let's Encrypt validates over port 80); skipping"
+  else
+    IP="$HTTPS_IP"
+    if [[ -z "$IP" ]]; then
+      IP="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
+    fi
+    if ! is_public_ipv4 "$IP"; then
+      warn "could not find this server's public IP (got '${IP:-nothing}')."
+      warn "set https.ip_address in config.yaml, then re-run. Staying on plain http for now."
+    else
+      if [[ ! -x "$CERTBOT_VENV/bin/certbot" ]] \
+         || [[ "$("$CERTBOT_VENV/bin/certbot" --version 2>&1 | awk '{print $2}')" != "$CERTBOT_VERSION" ]]; then
+        rm -rf "$CERTBOT_VENV"
+        "$(readlink -f "$VENV/bin/python")" -m venv "$CERTBOT_VENV"
+        "$CERTBOT_VENV/bin/pip" install -q --upgrade pip
+        "$CERTBOT_VENV/bin/pip" install -q "certbot==$CERTBOT_VERSION"
+      fi
+      ok "certbot $("$CERTBOT_VENV/bin/certbot" --version 2>&1 | awk '{print $2}')"
+      if [[ -n "$HTTPS_EMAIL" ]]; then ACCOUNT=(--email "$HTTPS_EMAIL" --no-eff-email)
+      else ACCOUNT=(--register-unsafely-without-email); fi
+      # certonly: certbot only fetches the certificate; this script owns the nginx
+      # config. Re-runs keep a still-valid certificate rather than fetching anew.
+      if "$CERTBOT_VENV/bin/certbot" certonly --non-interactive --agree-tos "${ACCOUNT[@]}" \
+           --webroot --webroot-path "$ACME_ROOT" \
+           --preferred-profile shortlived --ip-address "$IP" \
+           --cert-name "$CERT_NAME" --keep-until-expiring \
+           --deploy-hook "$SYSTEMCTL reload nginx" \
+           >> "$APP_DIR/logs/certbot.log" 2>&1 \
+         && [[ -s "$CERT_DIR/fullchain.pem" ]]; then
+        ok "certificate for $IP (expires $(openssl x509 -enddate -noout -in "$CERT_DIR/fullchain.pem" | cut -d= -f2))"
+        if write_nginx tls; then
+          reload_nginx
+          TLS=yes
+          ok "nginx now serves https:// (http:// redirects to it)"
+        else
+          warn "nginx rejected the HTTPS configuration; staying on plain http"
+          write_nginx "" && reload_nginx
+        fi
+      else
+        warn "could not get a certificate - see $APP_DIR/logs/certbot.log"
+        warn "staying on plain http. Common causes: port 80 blocked at the provider,"
+        warn "or the wrong IP (set https.ip_address in config.yaml). Re-run once fixed."
+      fi
+
+      # Renewal. IP certificates last ~6 days, so check every 6 hours; certbot
+      # only renews when Let's Encrypt says it is time, then reloads nginx.
+      cat > /etc/systemd/system/kenmore-certbot-renew.service <<EOF
+[Unit]
+Description=Renew the Kenmore dashboard's HTTPS certificate
+
+[Service]
+Type=oneshot
+ExecStart=$CERTBOT_VENV/bin/certbot renew --quiet
+StandardOutput=append:$APP_DIR/logs/certbot.log
+StandardError=append:$APP_DIR/logs/certbot.log
+EOF
+      cat > /etc/systemd/system/kenmore-certbot-renew.timer <<EOF
+[Unit]
+Description=Check the Kenmore dashboard's HTTPS certificate for renewal every 6 hours
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+      "$SYSTEMCTL" daemon-reload
+      "$SYSTEMCTL" enable -q --now kenmore-certbot-renew.timer
+      ok "automatic renewal: kenmore-certbot-renew.timer (every 6 hours)"
+    fi
+  fi
+else
+  # Switched off in config.yaml: stop renewing (the plain-http config is already in place).
+  "$SYSTEMCTL" disable -q --now kenmore-certbot-renew.timer 2>/dev/null || true
+fi
 
 # --------------------------------------------------------------------------- #
 say "Waiting for the dashboard to answer"
 # --------------------------------------------------------------------------- #
-HOST_URL="http://127.0.0.1"; [[ $PUBLIC_PORT == 80 ]] || HOST_URL="$HOST_URL:$PUBLIC_PORT"
+if [[ $TLS == yes ]]; then HOST_URL="https://127.0.0.1"; CURL_K=-k     # cert names the public IP
+else HOST_URL="http://127.0.0.1"; CURL_K=""; [[ $PUBLIC_PORT == 80 ]] || HOST_URL="$HOST_URL:$PUBLIC_PORT"; fi
 for i in $(seq 1 60); do
-  if [[ "$(curl -s --max-time 2 "$HOST_URL/_stcore/health" || true)" == ok ]]; then
+  if [[ "$(curl -s $CURL_K --max-time 2 "$HOST_URL/_stcore/health" || true)" == ok ]]; then
     ok "dashboard is up (through nginx)"
     break
   fi
@@ -314,16 +468,22 @@ for i in $(seq 1 60); do
   sleep 1
 done
 
-IPS="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.' | grep -v '^127\.' || true)"
-SUFFIX=""; [[ $PUBLIC_PORT == 80 ]] || SUFFIX=":$PUBLIC_PORT"
+if [[ $TLS == yes ]]; then
+  LINKS="https://$IP"
+else
+  SUFFIX=""; [[ $PUBLIC_PORT == 80 ]] || SUFFIX=":$PUBLIC_PORT"
+  LINKS="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.' | grep -v '^127\.' | sed "s|^|http://|; s|\$|$SUFFIX|" || true)"
+fi
 echo
 echo "  ============================================================="
 echo "   Done. Share this link:"
-for ip in $IPS; do echo "       http://$ip$SUFFIX"; done
+for l in $LINKS; do echo "       $l"; done
 echo
-echo "   (If your VPS has a separate public IP, it is the one shown in"
-echo "    the provider's console - use that one.)"
-echo
+if [[ $TLS != yes ]]; then
+  echo "   (If your VPS has a separate public IP, it is the one shown in"
+  echo "    the provider's console - use that one.)"
+  echo
+fi
 echo "   Settings:   $APP_DIR/config.yaml"
 echo "   Manage:     sudo ./manage.sh status | restart | logs | refresh"
 echo "  ============================================================="

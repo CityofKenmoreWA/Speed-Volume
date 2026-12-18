@@ -29,6 +29,7 @@ DEFAULTS: dict[str, Any] = {
     "server": {"public_port": 80, "app_port": 8501, "run_as": ""},
     "schedule": {"restart_time": "00:00", "timezone": ""},
     "watch": {"use_inotify": True, "poll_seconds": 60, "settle_seconds": 30},
+    "https": {"enabled": False, "ip_address": "", "email": ""},
     "figure_dpi": 250,
 }
 
@@ -96,6 +97,18 @@ def load(path: str = CONFIG_PATH) -> dict:
     cfg["schedule"]["timezone"] = str(cfg["schedule"]["timezone"] or "").strip()
     cfg["server"]["run_as"] = str(cfg["server"]["run_as"] or "").strip()
     cfg["watch"]["use_inotify"] = bool(cfg["watch"]["use_inotify"])
+    h = cfg["https"]
+    h["enabled"] = bool(h["enabled"])
+    h["ip_address"] = str(h["ip_address"] or "").strip()
+    h["email"] = str(h["email"] or "").strip()
+    if h["ip_address"]:
+        import ipaddress
+        try:
+            ipaddress.ip_address(h["ip_address"])
+        except ValueError:
+            raise ConfigError("https.ip_address must be an IP address like 203.0.113.10 (or blank)")
+    if h["email"] and "@" not in h["email"]:
+        raise ConfigError("https.email must be an email address (or blank)")
     try:
         cfg["figure_dpi"] = int(cfg["figure_dpi"])
     except (TypeError, ValueError):
@@ -172,6 +185,9 @@ def main(argv: list[str]) -> int:
     print(f"  catalog_dir   {cfg['catalog_dir']}")
     print(f"  website       port {cfg['server']['public_port']} -> app on 127.0.0.1:{cfg['server']['app_port']}")
     tz = cfg['schedule']['timezone'] or 'server clock'
+    h = cfg["https"]
+    print(f"  https         {'on' if h['enabled'] else 'off'}"
+          + (f", ip {h['ip_address'] or 'auto-detect'}" if h["enabled"] else ""))
     print(f"  restart       daily at {cfg['schedule']['restart_time']} ({tz})")
     w = cfg["watch"]
     print(f"  watcher       inotify {'on' if w['use_inotify'] else 'off'}, check every "

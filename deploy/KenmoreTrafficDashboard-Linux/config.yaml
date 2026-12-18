@@ -39,6 +39,28 @@ server:
   # "sudo ./install.sh". It needs read access to data_dir.
   run_as: ""
 
+# --- HTTPS (the padlock) -----------------------------------------------------
+# A free, browser-trusted certificate for the server's IP address from Let's
+# Encrypt, so the browser shows https:// and no "Not secure" warning. Plain
+# http:// links keep working and redirect to https://.
+#
+# IP-address certificates last only ~6 days; the installer sets up automatic
+# renewal (checked every 6 hours), so nothing needs doing by hand. Port 443
+# (TCP) must be open in the VPS provider's firewall, like port 80.
+#
+# Turning this on registers with Let's Encrypt and accepts its Subscriber
+# Agreement: https://letsencrypt.org/repository/
+https:
+  enabled: true
+
+  # The server's PUBLIC IP address. Blank = detect it automatically. Set it if
+  # your provider puts the server behind NAT (it then has a private address).
+  ip_address: ""
+
+  # Optional: an email address Let's Encrypt may write to about the account
+  # (e.g. if renewals keep failing). Blank = register without one.
+  email: ""
+
 # --- Automatic jobs ----------------------------------------------------------
 schedule:
   # Daily restart of the dashboard and the catalog watcher, 24-hour HH:MM.

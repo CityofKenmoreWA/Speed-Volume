@@ -3,7 +3,8 @@
 This walks through putting the Kenmore Traffic Study Dashboard on a Linux VPS from a
 Windows PC, step by step. At the end you have:
 
-- a link like **`http://203.0.113.10`**, with **no port number**, that anyone can open;
+- a secure link like **`https://203.0.113.10`**, with **no port number** and a padlock in
+  the browser, that anyone can open;
 - a dashboard that runs **24/7** on its own: it survives closing your windows, turning
   off your PC, crashes and server reboots, and restarts itself every night at 12 AM;
 - a way to **send new studies** from the share to the server, by hand or automatically,
@@ -130,12 +131,16 @@ end, prints the link to share:
 
 ```
    Done. Share this link:
-       http://SERVER_IP
+       https://SERVER_IP
 ```
 
-**Then open port 80 at your provider.** Most VPS providers have a firewall ("security
-group", "firewall rules", "networking") in their web console. Add a rule allowing
-**TCP port 80** from anywhere. Until you do, the link times out from outside.
+**Then open ports 80 and 443 at your provider.** Most VPS providers have a firewall ("security
+group", "firewall rules", "networking") in their web console. Allow **TCP ports 80 and 443**
+from anywhere. Until you do, the link times out from outside.
+
+The installer also gets a free **HTTPS certificate** for the server's IP address from Let's
+Encrypt, so the browser shows a padlock instead of "Not secure". These certificates last about
+6 days and renew automatically; plain `http://` links redirect to `https://`.
 
 Open the link in your browser. You should see the dashboard with the study list.
 
@@ -152,6 +157,7 @@ service, so the server itself keeps it running:
 | The dashboard crashes | It is restarted within 5 seconds. |
 | The server reboots | It starts again by itself at boot. |
 | Every night at 12:00 AM | It restarts, and the study list is rebuilt fresh. |
+| Every 6 hours | The HTTPS certificate is checked and renewed when due. |
 | New studies arrive in the data folder | The study list updates within about two minutes. |
 
 **Do not start it by hand** with `streamlit run …` or the Windows `.bat` files. A
@@ -270,8 +276,9 @@ See **Updating to a new version** in [README.md](README.md). In short: upload th
 
 | What you see | Cause and fix |
 |---|---|
-| The link has **`:8501`** in it | The app was started by hand (e.g. `streamlit run …`), not by the installer. Stop it with **Ctrl+C** in the window where it runs, then run `sudo ./install.sh` (or `sudo ./manage.sh restart` if it was installed before). The real link has no port: `http://SERVER_IP`. |
+| The link has **`:8501`** in it | The app was started by hand (e.g. `streamlit run …`), not by the installer. Stop it with **Ctrl+C** in the window where it runs, then run `sudo ./install.sh` (or `sudo ./manage.sh restart` if it was installed before). The real link has no port: `https://SERVER_IP`. |
 | The link **times out** | Port 80 is closed at the VPS provider. Add the firewall rule from step 5. |
+| Browser says **"Not secure"** | The HTTPS certificate could not be fetched. Read `logs/certbot.log` in `/opt/KenmoreTrafficDashboard-Linux`; usually port 80 is blocked or the IP is wrong (`https.ip_address` in `config.yaml`). Fix it, then `sudo ./install.sh`. |
 | **"Welcome to nginx!"** page | Another nginx site holds port 80. Re-run `sudo ./install.sh` and read its warnings. |
 | **"502 Bad Gateway"** | The dashboard is starting or has stopped. Wait 10 seconds; if it stays, run `./manage.sh logs`. |
 | **"Study folder is not reachable"** on the page | `data_dir` in `config.yaml` is wrong, or the folder is not readable. Run `./manage.sh check`. |

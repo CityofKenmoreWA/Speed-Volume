@@ -6,7 +6,9 @@
 
 The same dashboard as the Windows install, packaged for a Linux VPS:
 
-- **No port in the link.** nginx serves it on port 80, so people open `http://<server-ip>`.
+- **No port in the link, and HTTPS.** nginx serves it on the standard web ports, so people open
+  `https://<server-ip>` (plain `http://` redirects there). The certificate is a free Let's Encrypt
+  certificate for the IP address, renewed automatically.
   Streamlit itself listens only on `127.0.0.1` and is never reachable directly.
 - **Restarts every night at 12 AM** (time and timezone set in `config.yaml`).
 - **Rebuilds the study list when the data changes** (new studies, edited `_Raw.csv` /
@@ -90,7 +92,7 @@ It prints the link to share when done, and it is safe to run again. It:
 - waits until the site answers.
 
 > Many VPS providers also have a firewall or security group in their web console. Allow
-> **TCP 80** there too, or the link will time out from outside.
+> **TCP 80 and 443** there too, or the link will time out from outside.
 
 ## 3. Day to day
 
@@ -146,7 +148,8 @@ the study list and logs are kept.
 
 | What you see | What to do |
 |---|---|
-| The link times out | Port 80 is blocked. Allow TCP 80 in the VPS provider's firewall / security group. |
+| The link times out | Port 80 or 443 is blocked. Allow TCP 80 and 443 in the VPS provider's firewall / security group. |
+| Browser says **"Not secure"** / only `http://` works | The certificate could not be fetched. Read `logs/certbot.log`; usually port 80 was blocked or `https.ip_address` is wrong. Fix it and re-run `sudo ./install.sh`. |
 | "Welcome to nginx" page | Another nginx site holds port 80. Re-run `sudo ./install.sh` and read its warnings. |
 | "502 Bad Gateway" | The dashboard is not running. Check `./manage.sh status` and `./manage.sh logs`. Right after a restart (including the nightly one) this is normal for a few seconds. |
 | "Study folder is not reachable" on the page | `data_dir` is wrong or not readable by the service user. Run `./manage.sh check`. |
