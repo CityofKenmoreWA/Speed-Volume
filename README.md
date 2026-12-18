@@ -30,6 +30,11 @@ numbers wholesale when you need to explain a difference.
 
 ## Quick start (Windows)
 
+> **Hosting it for other people on a Linux server?** Don't use this section — it runs
+> the dashboard on port 8501 on your own PC. Use
+> [`deploy/KenmoreTrafficDashboard-Linux`](deploy/KenmoreTrafficDashboard-Linux/SERVER_GUIDE.md)
+> instead: it runs 24/7 and the link is just `http://<server-ip>`, with no port.
+
 Double-click **`run_dashboard.bat`**. It:
 1. sets the configurable paths (see [Configuration](#configuration)),
 2. stops any stale Streamlit server on port 8501,

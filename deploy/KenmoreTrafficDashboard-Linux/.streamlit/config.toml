@@ -12,6 +12,12 @@ maxUploadSize = 1
 # No source watching on a server - the code does not change while it runs.
 fileWatcherType = "none"
 
+[logger]
+# Streamlit's own start-up banner prints "URL: http://127.0.0.1:8501" - the
+# internal address nginx forwards to, which nobody outside can open. The
+# launcher prints the real public link instead (launcher/serve.py).
+hideWelcomeMessage = true
+
 [browser]
 # No telemetry off this host.
 gatherUsageStats = false

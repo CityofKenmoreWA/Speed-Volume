@@ -1,3 +1,5 @@
 # Shell scripts run on the Linux server: keep LF line endings on every checkout,
 # or bash fails on the \r a Windows checkout would add.
 *.sh text eol=lf
+# Windows batch files: CRLF, or cmd can mis-handle labels and long lines.
+*.bat text eol=crlf

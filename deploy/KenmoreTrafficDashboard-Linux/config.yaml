@@ -30,8 +30,9 @@ server:
   public_port: 80
 
   # Internal port the dashboard itself uses. Only nginx talks to it, and it is
-  # bound to 127.0.0.1, so it is never reachable from outside. Change it only
-  # if something else on the VPS already uses 8501.
+  # bound to 127.0.0.1, so it is never reachable from outside and NEVER goes in
+  # the link you share. Change it only if something else on the VPS already
+  # uses 8501.
   app_port: 8501
 
   # Linux account the dashboard runs as. Blank = the user who ran

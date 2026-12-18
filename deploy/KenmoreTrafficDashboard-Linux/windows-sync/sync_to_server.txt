@@ -1,0 +1,20 @@
+# WinSCP script: upload new / changed studies to the Linux server.
+# Run by sync_to_server.bat, which passes the two folders as %1% and %2%.
+
+option batch abort
+option confirm off
+
+# ---- EDIT THIS LINE --------------------------------------------------------
+# Paste the "open" line WinSCP generates for your server (SERVER_GUIDE.md,
+# step 7): Login window > select your site > Manage > Generate Session URL/Code
+# > Script tab. It includes the server's -hostkey, which an unattended run needs.
+open sftp://USER@SERVER_IP/ -hostkey="PASTE-FROM-WINSCP" -privatekey="C:\KenmoreSync\kenmore_server.ppk"
+# ----------------------------------------------------------------------------
+
+# Only the files the dashboard reads. Everything else on the share (PDFs,
+# .dat files, other documents) stays behind.
+#   -delete    remove files/folders from the server that are gone from the share
+#              (a study moved into _Compromised Studies must not stay in both places)
+synchronize remote -delete -filemask="*_Raw.csv; *_Notes.txt; *_Report.xlsx; *_Loc*.*; *_Map*.*" "%1%" "%2%"
+
+exit

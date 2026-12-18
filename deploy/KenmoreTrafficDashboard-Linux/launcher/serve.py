@@ -32,8 +32,11 @@ def main() -> int:
             "--server.address", "127.0.0.1",
             "--server.port", str(cfg["server"]["app_port"]),
             "--server.headless", "true"]
-    print(f"Starting dashboard on 127.0.0.1:{cfg['server']['app_port']}  data: {cfg['data_dir']}",
-          flush=True)
+    pub = cfg["server"]["public_port"]
+    link = "http://<server-ip>" + ("" if pub == 80 else f":{pub}")
+    print(f"Starting dashboard. Public link: {link}  (nginx on port {pub}; the app itself "
+          f"listens on 127.0.0.1:{cfg['server']['app_port']}, which is internal only)  "
+          f"data: {cfg['data_dir']}", flush=True)
     os.execv(sys.executable, args)
     return 0  # not reached
 

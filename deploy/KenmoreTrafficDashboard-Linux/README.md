@@ -1,5 +1,9 @@
 # Kenmore Traffic Study Dashboard — Linux server
 
+> **Setting it up for the first time?** Follow **[SERVER_GUIDE.md](SERVER_GUIDE.md)**: it
+> goes step by step from a new VPS to a shareable link, including running 24/7 and
+> sending studies to the server with WinSCP. This README is the quick reference.
+
 The same dashboard as the Windows install, packaged for a Linux VPS:
 
 - **No port in the link.** nginx serves it on port 80, so people open `http://<server-ip>`.
@@ -29,9 +33,13 @@ scp -r "V:\Public Works\Engineering\TRAFFIC\Traffic Studies\Speed and Volume Stu
 
 That lands at `/srv/kenmore/Speed and Volume Studies`, which is the default `data_dir`.
 
-To keep it current, upload new studies whenever you like. WinSCP's **Synchronize**
-(local → remote) sends only what changed, and can be scripted with `winscp.com` in a Windows
-scheduled task. The server notices new files by itself and updates the study list.
+Only the files the dashboard reads are needed. In WinSCP, set the upload's file mask to
+`*_Raw.csv; *_Notes.txt; *_Report.xlsx; *_Loc*.*; *_Map*.*` (SERVER_GUIDE.md, step 3).
+
+To keep it current, `windows-sync/sync_to_server.bat` uploads new and changed studies
+from the share, and can run every 30 minutes as a Windows scheduled task
+(SERVER_GUIDE.md, step 7). The server notices new files by itself and updates the
+study list.
 
 ## 2. Put the app on the server and install
 
@@ -176,6 +184,8 @@ config.yaml            settings (the only file to edit)
 install.sh             one-time setup / re-apply server+schedule settings
 manage.sh              status, restart, logs, refresh, check
 uninstall.sh           remove the services
+SERVER_GUIDE.md        step-by-step setup from a new VPS
+windows-sync/          runs on a Windows PC: uploads new studies to the server (WinSCP)
 requirements.txt       pinned Python libraries
 launcher/              Linux-only glue: settings loader, server start, catalog watcher
 .streamlit/            Streamlit settings (address/port come from config.yaml)
