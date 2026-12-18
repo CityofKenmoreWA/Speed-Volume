@@ -87,7 +87,7 @@ The server cannot see the `V:` drive, so it gets its own copy of the study folde
    - In the Upload window click **Transfer settings…**. In **File mask**, paste:
 
      ```
-     *_Raw.csv; *_Notes.txt; *_Report.xlsx; *_Loc*.*; *_Map*.*
+     *_Raw.csv; *_Notes.txt; *_Report.xlsx; *_Loc*.*; *_Map*.* | __vers__/
      ```
 
      Click **OK**, then **OK** to start.

@@ -36,7 +36,7 @@ scp -r "V:\Public Works\Engineering\TRAFFIC\Traffic Studies\Speed and Volume Stu
 That lands at `/srv/kenmore/Speed and Volume Studies`, which is the default `data_dir`.
 
 Only the files the dashboard reads are needed. In WinSCP, set the upload's file mask to
-`*_Raw.csv; *_Notes.txt; *_Report.xlsx; *_Loc*.*; *_Map*.*` (SERVER_GUIDE.md, step 3).
+`*_Raw.csv; *_Notes.txt; *_Report.xlsx; *_Loc*.*; *_Map*.* | __vers__/` (SERVER_GUIDE.md, step 3).
 
 To keep it current, `windows-sync/sync_to_server.bat` uploads new and changed studies
 from the share, and can run every 30 minutes as a Windows scheduled task

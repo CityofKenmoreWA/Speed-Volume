@@ -12,9 +12,10 @@ open sftp://USER@SERVER_IP/ -hostkey="PASTE-FROM-WINSCP" -privatekey="C:\Kenmore
 # ----------------------------------------------------------------------------
 
 # Only the files the dashboard reads. Everything else on the share (PDFs,
-# .dat files, other documents) stays behind.
+# .dat files, other documents) stays behind, and so do the share's __vers__
+# folders of old file versions.
 #   -delete    remove files/folders from the server that are gone from the share
 #              (a study moved into _Compromised Studies must not stay in both places)
-synchronize remote -delete -filemask="*_Raw.csv; *_Notes.txt; *_Report.xlsx; *_Loc*.*; *_Map*.*" "%1%" "%2%"
+synchronize remote -delete -filemask="*_Raw.csv; *_Notes.txt; *_Report.xlsx; *_Loc*.*; *_Map*.* | __vers__/" "%1%" "%2%"
 
 exit
